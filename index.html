@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>領収書作成</title>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+      background: #f5f5f5;
+      color: #3a3a3a;
+      font-size: 14px;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: 24px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    .form-grid {
+      padding: 0 8px;
+    }
+
+    /* ---- Editor ---- */
+    .editor h2 {
+      font-size: 13px; font-weight: 600; color: #aaa;
+      letter-spacing: 0.05em; margin-bottom: 12px;
+    }
+
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block; font-size: 11px; color: #777;
+      margin-bottom: 3px;
+    }
+    .opt {
+      font-size: 9px; color: #ccc; border: 1px solid #e8e8e8;
+      border-radius: 3px; padding: 1px 4px; margin-left: 4px;
+      vertical-align: middle; letter-spacing: 0;
+    }
+
+    input[type="text"], input[type="date"], input[type="number"], select {
+      width: 100%; padding: 7px 10px;
+      border: none; border-bottom: 1px solid #e0e0e0;
+      border-radius: 0;
+      font-size: 13px; font-family: inherit;
+      color: #111; background: transparent;
+      transition: border-color 0.2s;
+      -webkit-appearance: none;
+    }
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23bbb'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      padding-right: 28px;
+      cursor: pointer;
+    }
+    input:focus, select:focus { outline: none; border-bottom-color: #4a90d9; }
+    ::placeholder { color: #ccc; }
+
+    .row { display: flex; gap: 16px; }
+    .row > * { flex: 1; }
+
+    .divider {
+      border: none; border-top: 1px solid #eee; margin: 4px 0;
+    }
+
+    /* Stamp upload */
+    .stamp-upload { margin-top: 4px; display: flex; align-items: center; gap: 10px; }
+    .stamp-preview {
+      width: 48px; height: 48px; border: 1px dashed #ddd;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; flex-shrink: 0;
+      cursor: pointer; transition: border-color 0.2s;
+    }
+    .stamp-preview:hover { border-color: #4a90d9; }
+    .stamp-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .stamp-placeholder { font-size: 9px; color: #ccc; text-align: center; line-height: 1.4; }
+    .stamp-upload-info { font-size: 11px; color: #ccc; }
+    .btn-clear-stamp {
+      font-size: 11px; color: #ccc; background: none; border: none;
+      cursor: pointer; display: block; margin-top: 2px; padding: 0;
+    }
+    .btn-clear-stamp:hover { color: #e55; }
+    #stampFile { display: none; }
+
+    /* ---- Preview ---- */
+    .preview-header {
+      display: flex; align-items: center; justify-content: flex-end;
+      margin-bottom: 12px;
+    }
+    .preview-header h2 {
+      font-size: 13px; font-weight: 600; color: #aaa; letter-spacing: 0.05em;
+    }
+    .btn-print {
+      padding: 6px 14px; background: #2d6ed4; color: #fff;
+      border: none; border-radius: 6px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .btn-print:hover { background: #1a55b8; }
+
+    /* ===== RECEIPT ===== */
+    .receipt {
+      background: #fff; border-radius: 8px;
+      padding: 48px 48px 40px;
+      border: 1px solid #e0e0e0;
+      position: relative;
+    }
+
+    /* Top-right meta */
+    .r-meta {
+      position: absolute; top: 48px; right: 48px;
+      font-size: 12px; color: #444; line-height: 2;
+    }
+    .r-meta-row { display: flex; gap: 6px; justify-content: flex-end; }
+    .r-meta-label { color: #888; }
+    .r-meta-value { text-align: right; }
+
+    /* Title */
+    .r-title {
+      text-align: center; font-size: 30px; font-weight: 600;
+      letter-spacing: 0.35em; margin-bottom: 36px;
+    }
+
+    /* To */
+    .r-to-wrap { margin-bottom: 28px; }
+    .r-to-row {
+      display: inline-flex; align-items: baseline; gap: 10px;
+      border-bottom: 1.5px solid #222; padding-bottom: 4px;
+    }
+    .r-to-name { font-size: 22px; font-weight: 600; }
+    .r-to-suffix { font-size: 16px; }
+
+    /* Amount */
+    .r-amount-box {
+      display: flex; align-items: stretch;
+      border: 1px solid #ccc; margin-bottom: 28px; border-radius: 6px; overflow: hidden;
+    }
+    .r-amount-label {
+      padding: 12px 20px; font-size: 14px; font-weight: 600;
+      display: flex; align-items: center;
+      border-right: 1px solid #ccc; white-space: nowrap;
+      background: #f5f5f5;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .r-amount-value {
+      flex: 1; padding: 12px 24px;
+      font-size: 30px; font-weight: 600; letter-spacing: 0.04em;
+      display: flex; align-items: center; justify-content: flex-end;
+    }
+
+    /* Tadashi */
+    .r-tadashi-area { margin-bottom: 8px; }
+    .r-tadashi-line {
+      display: flex; align-items: baseline; gap: 16px;
+      border-bottom: 1px solid #555; padding-bottom: 6px; margin-bottom: 8px;
+    }
+    .r-tadashi-label { font-size: 13px; white-space: nowrap; color: #555; }
+    .r-tadashi-content { font-size: 15px; font-weight: 400; flex: 1; text-align: center; }
+    .r-tadashi-suffix { font-size: 13px; white-space: nowrap; color: #555; }
+    .r-ueki { font-size: 12px; color: #666; }
+
+    /* Bottom */
+    .r-bottom { display: flex; gap: 24px; margin-top: 36px; align-items: flex-start; }
+
+    /* 内訳 table */
+    .r-breakdown { flex: 1; font-size: 12px; }
+    .r-breakdown-title { font-size: 12px; margin-bottom: 6px; }
+    .r-breakdown table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #ccc; border-radius: 6px; overflow: hidden; }
+    .r-breakdown th, .r-breakdown td {
+      border-bottom: 1px solid #ccc; border-right: 1px solid #ccc; padding: 5px 10px; text-align: center;
+    }
+    .r-breakdown th:last-child, .r-breakdown td:last-child { border-right: none; }
+    .r-breakdown tr:last-child td { border-bottom: none; }
+    .r-breakdown th { background: #f5f5f5; font-weight: 400; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .r-breakdown td.right { text-align: right; }
+
+    /* Issuer */
+    .r-issuer { flex: 1; font-size: 11px; line-height: 1.8; display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+    .r-issuer-text { text-align: right; }
+    .r-issuer-name { font-size: 11px; font-weight: 400; margin-bottom: 2px; }
+    .r-issuer-sub { font-size: 11px; color: #666; }
+    .r-stamp {
+      display: flex; align-items: center; justify-content: center;
+      width: 72px; height: 72px; flex-shrink: 0;
+    }
+    .r-stamp img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .r-stamp-empty {
+      font-size: 10px; color: #ccc; border: 1px dashed #ccc;
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Print */
+    @page { margin: 0; }
+    @media print {
+      body { background: #fff; }
+      .app { padding: 0; }
+      .editor { display: none; }
+      .preview-header { display: none; }
+      footer { display: none; }
+      .receipt { border: none; border-radius: 0; padding: 16mm 20mm; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- PREVIEW -->
+  <div class="preview-wrap">
+    <div class="preview-header">
+      <button class="btn-print" onclick="printReceipt()">PDF / 印刷</button>
+    </div>
+    <div class="receipt" id="receipt"></div>
+  </div>
+
+  <!-- EDITOR -->
+  <div class="editor">
+    <div class="form-grid">
+      <div class="row">
+        <div>
+          <label>領収書番号<span class="opt">任意</span></label>
+          <input type="text" id="no">
+        </div>
+        <div>
+          <label>発行日</label>
+          <input type="date" id="date">
+        </div>
+      </div>
+
+
+
+      <div>
+        <label>宛名</label>
+        <div class="row">
+          <input type="text" id="toName" placeholder="株式会社〇〇">
+          <select id="honorific" style="flex:0 0 68px">
+            <option value="御中">御中</option>
+            <option value="様">様</option>
+            <option value="">なし</option>
+          </select>
+        </div>
+      </div>
+
+
+
+      <div class="row">
+        <div>
+          <label>金額（税込）</label>
+          <div style="display:flex;align-items:baseline;gap:4px">
+            <input type="text" id="amount" inputmode="numeric" style="flex:1" placeholder="0">
+            <span style="font-size:13px;color:#aaa">円</span>
+          </div>
+        </div>
+        <div>
+          <label>消費税率</label>
+          <select id="taxRate">
+            <option value="0">なし</option>
+            <option value="10" selected>10%</option>
+            <option value="8">8%（軽減）</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label>但し書き</label>
+        <input type="text" id="tadashi" placeholder="デザイン費">
+      </div>
+
+
+
+      <div>
+        <label>氏名 / 屋号</label>
+        <input type="text" id="company" autocomplete="off" placeholder="山田 太郎">
+      </div>
+      <div class="row">
+        <div>
+          <label>住所<span class="opt">任意</span></label>
+          <input type="text" id="address" placeholder="〒000-0000 東京都...">
+        </div>
+        <div>
+          <label>電話<span class="opt">任意</span></label>
+          <input type="text" id="phone" placeholder="03-1234-5678">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>メール</label>
+          <input type="text" id="contact" placeholder="info@example.com">
+        </div>
+        <div>
+          <label>インボイス番号<span class="opt">任意</span></label>
+          <input type="text" id="invoice" placeholder="T1234567890123">
+        </div>
+      </div>
+      <div>
+        <label>印鑑画像<span class="opt">任意</span></label>
+        <div class="stamp-upload">
+          <div class="stamp-preview" id="stampPreview" onclick="document.getElementById('stampFile').click()">
+            <span class="stamp-placeholder">画像を<br>選択</span>
+          </div>
+          <div class="stamp-upload-info">
+            PNG / JPG・背景透過推奨
+            <button class="btn-clear-stamp" id="clearStamp" onclick="clearStamp()" style="display:none">✕ 削除</button>
+          </div>
+        </div>
+        <input type="file" id="stampFile" accept="image/*" onchange="loadStamp(this)">
+      </div>
+    </div>
+
+  </div>
+
+  <footer style="text-align:center;font-size:11px;color:#bbb;padding:8px 0 4px">
+    Made by Tsubuan © 2026　｜　<a href="https://x.com/tsubuan_sun" target="_blank" rel="noopener" style="color:#bbb;text-decoration:none">𝕏 でフォロー</a>　｜　<a href="https://buymeacoffee.com/tsubuan" target="_blank" rel="noopener" style="color:#bbb;text-decoration:none">☕ Buy Me a Coffee</a>
+  </footer>
+
+</div>
+
+<script>
+  let stampDataUrl = null;
+  let noAutoGenerated = true;
+
+  const ISSUER_KEYS = ['company', 'address', 'phone', 'contact', 'invoice'];
+
+  function generateNo(dateVal) {
+    if (!dateVal) return '';
+    const base = dateVal.replace(/-/g, '');
+    const last = parseInt(lsGet('lastNo_' + base) || '0');
+    return base + '-' + (last + 1);
+  }
+
+  function lsSet(key, val) { try { localStorage.setItem(key, val); } catch(e) {} }
+  function lsGet(key) { try { return localStorage.getItem(key); } catch(e) { return null; } }
+
+  function saveIssuer() {
+    ISSUER_KEYS.forEach(k => lsSet('issuer_' + k, document.getElementById(k).value));
+    if (stampDataUrl) lsSet('issuer_stamp', stampDataUrl);
+  }
+
+  function loadIssuer() {
+    ISSUER_KEYS.forEach(k => {
+      const v = lsGet('issuer_' + k);
+      if (v !== null) document.getElementById(k).value = v;
+    });
+    const savedStamp = lsGet('issuer_stamp');
+    if (savedStamp) {
+      stampDataUrl = savedStamp;
+      document.getElementById('stampPreview').innerHTML = `<img src="${stampDataUrl}" alt="印">`;
+      document.getElementById('clearStamp').style.display = 'block';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    document.getElementById('date').value = today;
+    document.getElementById('no').value = generateNo(today);
+
+    loadIssuer();
+
+    document.getElementById('no').addEventListener('input', () => {
+      noAutoGenerated = false;
+    });
+
+    document.getElementById('date').addEventListener('input', () => {
+      if (noAutoGenerated) {
+        document.getElementById('no').value = generateNo(document.getElementById('date').value);
+      }
+      render();
+    });
+
+    ISSUER_KEYS.forEach(k => {
+      document.getElementById(k).addEventListener('input', saveIssuer);
+    });
+
+    document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', render));
+    render();
+  });
+
+  function loadStamp(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      stampDataUrl = e.target.result;
+      document.getElementById('stampPreview').innerHTML = `<img src="${stampDataUrl}" alt="印">`;
+      document.getElementById('clearStamp').style.display = 'block';
+      render();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearStamp() {
+    stampDataUrl = null;
+    document.getElementById('stampPreview').innerHTML = `<span class="stamp-placeholder">画像を<br>選択</span>`;
+    document.getElementById('clearStamp').style.display = 'none';
+    document.getElementById('stampFile').value = '';
+    render();
+  }
+
+  function render() {
+    const date      = document.getElementById('date').value;
+    const no        = document.getElementById('no').value.trim();
+    const toName    = document.getElementById('toName').value.trim();
+    const honorific = document.getElementById('honorific').value;
+    const amount    = parseFloat(document.getElementById('amount').value) || 0;
+    const taxRate   = parseInt(document.getElementById('taxRate').value);
+    const tadashi   = document.getElementById('tadashi').value.trim();
+    const company   = document.getElementById('company').value.trim();
+    const address   = document.getElementById('address').value.trim();
+    const phone     = document.getElementById('phone').value.trim();
+    const contact   = document.getElementById('contact').value.trim();
+    const invoice   = document.getElementById('invoice').value.trim();
+
+    let fmtDate = '　　年　　月　　日';
+    if (date) {
+      const [y, m, d] = date.split('-');
+      fmtDate = `${y}年${m}月${parseInt(d)}日`;
+    }
+
+    // Tax calc
+    let taxBase = 0, taxAmt = 0;
+    if (taxRate > 0) {
+      taxBase = Math.floor(amount * 100 / (100 + taxRate));
+      taxAmt  = amount - taxBase;
+    }
+
+    // Meta
+    const metaHtml = `
+      ${no ? `<div class="r-meta-row"><span class="r-meta-label">No.</span><span class="r-meta-value">${esc(no)}</span></div>` : ''}
+      <div class="r-meta-row"><span class="r-meta-label">発行日：</span><span class="r-meta-value">${fmtDate}</span></div>
+    `;
+
+    const displayTo = toName || '　　　　　　　　';
+    const tadashiContent = tadashi || '　　　　　　　　';
+
+    // Breakdown
+    let breakdownHtml = `<div style="flex:1"></div>`;
+    if (taxRate > 0) {
+      breakdownHtml = `
+        <div class="r-breakdown">
+          <div class="r-breakdown-title">内訳</div>
+          <table>
+            <thead><tr><th>税率</th><th>税抜金額</th><th>消費税額</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>${taxRate}%</td>
+                <td class="right">${fmt(taxBase)}</td>
+                <td class="right">${fmt(taxAmt)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // Issuer
+    const subLines = [
+      address ? esc(address)                  : '',
+      phone   ? esc(phone) : '',
+      contact ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/></svg>${esc(contact)}` : '',
+      invoice ? `登録番号：${esc(invoice)}`    : '',
+    ].filter(Boolean).join('<br>');
+
+    const stampHtml = stampDataUrl
+      ? `<img src="${stampDataUrl}" alt="印">`
+      : ``;
+
+    document.getElementById('receipt').innerHTML = `
+      <div class="r-meta">${metaHtml}</div>
+
+      <div class="r-title">領 収 書</div>
+
+      <div class="r-to-wrap">
+        <div class="r-to-row">
+          <span class="r-to-name">${esc(displayTo)}</span>
+          ${honorific ? `<span class="r-to-suffix">${esc(honorific)}</span>` : ''}
+        </div>
+      </div>
+
+      <div class="r-amount-box">
+        <span class="r-amount-label">金額</span>
+        <span class="r-amount-value">¥${fmt(amount)}-</span>
+      </div>
+
+      <div class="r-tadashi-area">
+        <div class="r-tadashi-line">
+          <span class="r-tadashi-label">但し</span>
+          <span class="r-tadashi-content">${esc(tadashiContent)}</span>
+          <span class="r-tadashi-suffix">として</span>
+        </div>
+        <div class="r-ueki">上記正に領収いたしました。</div>
+      </div>
+
+      <div class="r-bottom">
+        ${breakdownHtml}
+        <div class="r-issuer">
+          <div class="r-issuer-text" ${stampDataUrl ? '' : 'style="width:100%;text-align:right"'}>
+            ${company ? `<div class="r-issuer-name">${esc(company)}</div>` : '<span style="color:#ccc;font-size:12px">発行者を入力</span>'}
+            ${subLines ? `<div class="r-issuer-sub">${subLines}</div>` : ''}
+          </div>
+          ${stampDataUrl ? `<div class="r-stamp">${stampHtml}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function printReceipt() {
+    const date = document.getElementById('date').value;
+    const no   = document.getElementById('no').value.trim();
+    if (date && no) {
+      const base = date.replace(/-/g, '');
+      const match = no.match(new RegExp('^' + base + '-(\\d+)$'));
+      if (match) lsSet('lastNo_' + base, match[1]);
+    }
+    window.print();
+    if (noAutoGenerated && date) {
+      document.getElementById('no').value = generateNo(date);
+      render();
+    }
+  }
+
+  function fmt(n) { return Number(n).toLocaleString('ja-JP'); }
+  function esc(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
